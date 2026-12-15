@@ -1,104 +1,54 @@
-# EliteStocks TV
+<div align="center">
 
-EliteStocks TV is an IPTV player application for **Windows**. It lets you stream live TV channels and on-demand content through M3U/Xtream Codes playlists in a clean desktop interface.
+# EliteStocks OnAir
 
-> **Platform support:** Windows only.
-> EliteStocks TV is not available for macOS, Linux, or mobile platforms.
+**Live TV, streamed beautifully.** A fast, installable-feeling web player for phone, tablet and desktop — plus a native Windows app.
 
-**Repository:** https://github.com/anuragrajpandey/EliteStocksTV-Player
-**Latest release:** [v2.4.0 — Refreshed & Improved](https://github.com/anuragrajpandey/EliteStocksTV-Player/releases/tag/v2.4.0)
+[Releases](https://github.com/anuragrajpandey/EliteStocksTV-Player/releases/tag/v2.4.0) · [Report an issue](https://github.com/anuragrajpandey/EliteStocksTV-Player/issues)
 
----
+</div>
 
-## What's New in v2.4.0
-
-- 📺 Updated EliteStocks TV branding throughout the application
-- 🎨 Refreshed UI and visual experience
-- ⚡ Improved performance and responsiveness
-- 🖥️ Enhanced Windows desktop experience
-- ▶️ Improved live TV viewing experience
-- 🔲 Improved full-screen viewing
-- ⌨️ Refined keyboard shortcuts and navigation
-- 🔧 Updated application assets and icons, improved navigation, general stability and bug fixes
-
-See the full [release notes](https://github.com/anuragrajpandey/EliteStocksTV-Player/releases/tag/v2.4.0) for details.
+> Formerly **EliteStocks TV**. Installer file names in `downloads/` keep the previous name.
 
 ---
 
-## Features
+## Web player
 
-- 📺 Stream live TV channels via M3U playlists or Xtream Codes API
-- 🗂️ Organized channel groups and categories (EPG support)
-- ⏯️ Video-on-demand (VOD) and series/catch-up playback (if provided by your source)
-- 🔍 Channel search and favorites
-- 🖥️ Fullscreen playback with refined keyboard shortcuts
-- ⚙️ Multiple playlist profiles / provider switching
+Open `index.html` (or host the repo with GitHub Pages) and tap **Get Started**.
 
----
+- 🎬 Launch animation on first visit each session (tap to skip; respects *reduced motion*)
+- 📱 Responsive layouts: phone (sticky video, bottom-sheet categories), tablet, and desktop (video + Up Next side panel)
+- ▶️ Player: auto-hiding controls, double-tap to skip ±10 s, fullscreen + landscape lock, Picture-in-Picture, lock-screen media controls
+- 🔁 Resilient playback: automatic network/media recovery, clear "Try again" state, Android back button closes the player
+- ⌨️ Shortcuts: `Space`/`K` play · `←` `→` skip · `↑` `↓` volume · `F` fullscreen · `M` mute · `Esc` close
+- 🔍 Search, categories, recently watched, favourites
+- 🔒 Safer rendering (escaped channel data), pinned `hls.js`, adult category hidden by default
 
-## System Requirements
+> EliteStocks OnAir does not host or provide any channels. Streams come from the public [iptv-org](https://github.com/iptv-org/iptv) playlist.
+
+## Windows app
+
+EliteStocks is also available as a Windows desktop app for streaming M3U / Xtream Codes playlists.
 
 | Requirement | Minimum |
 |---|---|
 | OS | Windows 10 (64-bit) or later |
 | Processor | Dual-core 2.0 GHz+ |
-| RAM | 4 GB (8 GB recommended for HD/4K streams) |
-| Storage | 500 MB free disk space |
-| Internet | Stable broadband connection (bandwidth depends on stream quality) |
+| RAM | 4 GB (8 GB recommended for HD/4K) |
+| Storage | 500 MB free |
+| Internet | Stable broadband |
 
----
+**Install:** download the installer from the [v2.4.0 release](https://github.com/anuragrajpandey/EliteStocksTV-Player/releases/tag/v2.4.0), run it, then add your playlist under **Settings → Playlist**.
+If SmartScreen warns about an unsigned build, choose **More info → Run anyway**.
 
-## Installation
-
-1. Download the latest installer from the [Releases page](https://github.com/anuragrajpandey/EliteStocksTV-Player/releases/tag/v2.4.0).
-2. Run the installer and follow the on-screen instructions.
-3. Launch **EliteStocks TV** from the Start Menu or Desktop shortcut.
-4. Add your IPTV playlist/provider to start streaming.
-
-> **Note:** Windows SmartScreen may show a warning for unsigned builds. Click **More info → Run anyway** to proceed, or verify the publisher signature before installing.
-
----
-
-## Getting Started
-
-1. Open EliteStocks TV.
-2. Go to **Settings → Playlist** and add your source:
-   - **M3U URL** — paste your M3U playlist link, or
-   - **Xtream Codes** — enter server URL, username, and password
-3. Wait for the channel list and EPG (if available) to load.
-4. Browse categories or search for a channel and click to play.
-
-> EliteStocks TV does not provide or host any channels, streams, or content. You must supply your own valid IPTV playlist or subscription from a legitimate provider.
-
----
-
-## Configuration
-
-Application settings, playlists, and cached data are stored at:
-
-```
-%APPDATA%\EliteStocksTV\
-```
-
-To reset the app to default settings or remove saved playlists, close the application and delete this folder.
-
----
+App data lives in `%APPDATA%\EliteStocksTV\` — delete it to reset.
 
 ## Troubleshooting
 
-- **Channels won't load:** Verify your playlist URL/credentials are correct and still active with your provider.
-- **Buffering or playback issues:** Check your internet speed; higher-quality streams require more bandwidth.
-- **Installer blocked by Windows Defender:** Confirm the download source and allow the app through **Windows Security → App & browser control**.
+- **Channels won't load** — check your connection; the public playlist can be blocked on some networks (try a VPN).
+- **Buffering** — higher-quality streams need more bandwidth.
+- **Stream unavailable** — free streams go offline often; pick another channel.
 
 ---
 
-## Support
-
-For bug reports or feature requests, please open an issue on the [GitHub repository](https://github.com/anuragrajpandey/EliteStocksTV-Player/issues).
-
----
-
-## License
-
-© EliteStocks TV. All rights reserved.
-This software is proprietary; see the accompanying license agreement for terms of use.
+© EliteStocks. All rights reserved.

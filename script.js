@@ -15,7 +15,11 @@ let groups   = {};
 let cats     = [];
 let gIdx     = 0;
 
-let hlsInst    = new Hls({ enableWorker: true });
+let hlsInst    = null;
+let ctrlReady  = false;
+let playerOn   = false;
+let retries    = 0;
+let failTimer  = null;
 let bufTimer   = null;
 let ctrlTimer  = null;
 let curChannel = null;
@@ -64,7 +68,7 @@ function setLoader(pct, text) {
 ════════════════════════════════════════ */
 async function handleLogin() {
   show('loader');
-  setLoader(12, 'INITIALIZING…');
+  setLoader(12, 'TUNING IN…');
 
   let data = null;
   const sources = [
@@ -83,14 +87,14 @@ async function handleLogin() {
   }
 
   if (!data) {
-    alert('Playlist blocked. Try a VPN.');
+    toast('Couldn’t load channels. Check your connection (or try a VPN), then tap Get Started again.');
     show('splash');
     return;
   }
 
-  setLoader(60, 'PARSING CHANNELS…');
+  setLoader(60, 'READING THE GUIDE…');
   parseM3U(data);
-  setLoader(100, 'READY');
+  setLoader(100, 'ON AIR');
 
   setTimeout(() => {
     show('dash');
@@ -114,10 +118,11 @@ function parseM3U(raw) {
       cur = {
         name:  line.split(',').pop().trim(),
         logo:  line.match(/tvg-logo="([^"]+)"/i)?.[1]  || '',
-        group: line.match(/group-title="([^"]+)"/i)?.[1] || 'Other'
+        group: line.match(/group-title="([^";]+)/i)?.[1] || 'Other'
       };
     } else if (line.startsWith('http') && cur) {
       cur.url = line;
+      if (/^xxx$/i.test(cur.group)) { cur = null; return; }
       all.push(cur);
       if (!groups[cur.group]) { groups[cur.group] = []; cats.push(cur.group); }
       groups[cur.group].push(cur);
@@ -130,8 +135,10 @@ function parseM3U(raw) {
    HERO BANNER
 ════════════════════════════════════════ */
 function renderHero() {
-  const h = all[Math.floor(Math.random() * all.length)];
+  const pool = all.filter(c => c.logo);
+  const h = pool[Math.floor(Math.random() * pool.length)] || all[0];
   document.getElementById('hero-ttl').textContent = h.name;
+  document.getElementById('hero-dsc').textContent = h.group + ' · live now on EliteStocks OnAir.';
   document.getElementById('hero-img').src = h.logo || placeholder();
   document.getElementById('hero-btn').onclick = () => openPlayer(h);
 }
@@ -158,7 +165,7 @@ function makeRow(title, items) {
   const row = document.createElement('div');
   row.className = 'row';
   row.innerHTML = `
-    <div class="row-head">${title}</div>
+    <div class="row-head">${esc(title)}</div>
     <div class="row-scroll">
       ${items.map(cardHTML).join('')}
     </div>
@@ -172,14 +179,14 @@ function makeRow(title, items) {
 function cardHTML(item) {
   return `
     <div class="card">
-      <img src="${item.logo}" onerror="this.src='${placeholder()}'" loading="lazy">
-      <div class="card-name">${item.name}</div>
+      <img src="${esc(item.logo)}" onerror="this.src='${placeholder()}'" loading="lazy">
+      <div class="card-name">${esc(item.name)}</div>
     </div>
   `;
 }
 
 function placeholder() {
-  return 'https://via.placeholder.com/320x180/0a0a0a/1a1a1a?text=ESTV';
+  return 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 9%27%3E%3Crect width=%2716%27 height=%279%27 fill=%27%23141414%27/%3E%3Ccircle cx=%278%27 cy=%274.5%27 r=%271.2%27 fill=%27%23ff2233%27/%3E%3C/svg%3E';
 }
 
 /* ════════════════════════════════════════
@@ -188,10 +195,11 @@ function placeholder() {
 function initInfiniteScroll() {
   const area = document.getElementById('scroll-area');
   area.addEventListener('scroll', () => {
-    if (area.scrollTop + area.clientHeight < area.scrollHeight - 300) return;
+    if (gIdx >= cats.length) return;
+    if (area.scrollTop + area.clientHeight < area.scrollHeight - 400) return;
     const dots = document.getElementById('dots');
     dots.style.display = 'flex';
-    setTimeout(() => { renderChunk(); dots.style.display = 'none'; }, 700);
+    renderChunk(); dots.style.display = 'none';
   });
 }
 
@@ -220,8 +228,8 @@ function doSearch() {
        const d = document.createElement('div');
        d.className = 'card';
        d.innerHTML = `
-         <img src="${item.logo}" onerror="this.src='${placeholder()}'" loading="lazy">
-         <div class="card-name">${item.name}</div>
+         <img src="${esc(item.logo)}" onerror="this.src='${placeholder()}'" loading="lazy">
+         <div class="card-name">${esc(item.name)}</div>
        `;
        d.addEventListener('click', () => { toggleSearch(); openPlayer(item); });
        grid.appendChild(d);
@@ -237,7 +245,7 @@ function toggleCat() {
 
   if (!modal.classList.contains('hidden')) {
     document.getElementById('cat-list').innerHTML = cats.map(cat =>
-      `<div class="cat-item" data-cat="${cat}">${cat}</div>`
+      `<div class="cat-item" data-cat="${esc(cat)}">${esc(cat)}</div>`
     ).join('');
 
     document.querySelectorAll('.cat-item').forEach(el => {
@@ -282,16 +290,12 @@ function openPlayer(channel) {
   const vid = document.getElementById('vid');
   vid.onplaying = () => {
     document.getElementById('buffer').classList.add('hidden');
-    clearInterval(bufTimer);
+    document.getElementById('buffer').classList.remove('failed');
+    clearInterval(bufTimer); clearTimeout(failTimer);
   };
 
-  if (Hls.isSupported()) {
-    hlsInst.destroy();
-    hlsInst = new Hls({ enableWorker: true });
-    hlsInst.loadSource(channel.url);
-    hlsInst.attachMedia(vid);
-    hlsInst.on(Hls.Events.MANIFEST_PARSED, () => vid.play().catch(() => {}));
-    hlsInst.on(Hls.Events.BUFFER_APPENDED, updateBuffered);
+  if (window.Hls && Hls.isSupported()) {
+    startHls(channel.url, vid);
   } else if (vid.canPlayType('application/vnd.apple.mpegurl')) {
     vid.src = channel.url;
     vid.play().catch(() => {});
@@ -299,13 +303,22 @@ function openPlayer(channel) {
 
   renderSuggested(channel);
   setupControls();
+  mediaMeta(channel);
+  if (!playerOn) history.pushState({ p: 1 }, '');
+  playerOn = true;
 }
 
 /* ════════════════════════════════════════
    PLAYER — CLOSE
 ════════════════════════════════════════ */
 function closePlayer() {
-  hlsInst.destroy();
+  if (history.state && history.state.p) history.back(); else doClose();
+}
+function doClose() {
+  playerOn = false;
+  clearTimeout(failTimer);
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (hlsInst) { hlsInst.destroy(); hlsInst = null; }
   clearInterval(bufTimer);
   clearTimeout(ctrlTimer);
 
@@ -321,6 +334,8 @@ function closePlayer() {
    CONTROLS SETUP (called each time player opens)
 ════════════════════════════════════════ */
 function setupControls() {
+  if (ctrlReady) return;
+  ctrlReady = true;
   const vid   = document.getElementById('vid');
   const ctrl  = document.getElementById('ctrl');
   const stage = document.getElementById('stage');
@@ -444,9 +459,10 @@ function setVol(val) {
 }
 
 function toggleFS() {
-  const p = document.getElementById('player');
+  const p = document.getElementById('stage');
+  const v = document.getElementById('vid');
   if (!document.fullscreenElement) {
-    p.requestFullscreen().catch(() => {});
+    (p.requestFullscreen ? p.requestFullscreen() : Promise.reject()).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => { if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); });
   } else {
     document.exitFullscreen();
   }
@@ -517,8 +533,8 @@ function renderSuggested(channel) {
       d.className  = 'card';
       d.style.flex = '0 0 clamp(140px, 22vw, 220px)';
       d.innerHTML  = `
-        <img src="${item.logo}" onerror="this.src='${placeholder()}'" loading="lazy">
-        <div class="card-name">${item.name}</div>
+        <img src="${esc(item.logo)}" onerror="this.src='${placeholder()}'" loading="lazy">
+        <div class="card-name">${esc(item.name)}</div>
       `;
       d.addEventListener('click', () => openPlayer(item));
       row.appendChild(d);
@@ -569,3 +585,110 @@ document.addEventListener('keydown', e => {
       break;
   }
 });
+
+/* ════════════════════════════════════════
+   v3 · OnAir additions
+════════════════════════════════════════ */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+let toastT;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4200);
+}
+
+function startHls(url, vid) {
+  if (hlsInst) hlsInst.destroy();
+  retries = 0;
+  const h = hlsInst = new Hls({ enableWorker: true, capLevelToPlayerSize: true, backBufferLength: 30, maxBufferLength: 30 });
+  h.loadSource(url);
+  h.attachMedia(vid);
+  h.on(Hls.Events.MANIFEST_PARSED, () => vid.play().catch(() => {}));
+  h.on(Hls.Events.BUFFER_APPENDED, updateBuffered);
+  h.on(Hls.Events.ERROR, (_, d) => {
+    if (!d.fatal) return;
+    if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries++ < 2) return h.startLoad();
+    if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries++ < 2) return h.recoverMediaError();
+    streamFailed();
+  });
+  clearTimeout(failTimer);
+  failTimer = setTimeout(() => { if (vid.paused || vid.readyState < 3) streamFailed(); }, 25000);
+}
+function streamFailed() {
+  clearInterval(bufTimer);
+  document.getElementById('buf-msg').textContent = 'This stream isn’t available right now.';
+  document.getElementById('buffer').classList.add('failed');
+}
+function retryStream() {
+  if (curChannel) { document.getElementById('buffer').classList.remove('failed'); openPlayer(curChannel); }
+}
+window.addEventListener('popstate', () => { if (playerOn) doClose(); });
+
+function mediaMeta(ch) {
+  if (!('mediaSession' in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: ch.name, artist: 'EliteStocks OnAir', artwork: ch.logo ? [{ src: ch.logo }] : [] });
+    navigator.mediaSession.setActionHandler('play', togglePlay);
+    navigator.mediaSession.setActionHandler('pause', togglePlay);
+  } catch {}
+}
+
+/* Share + double-tap skip + volume keys */
+document.querySelector('.act:last-child').onclick = () => {
+  const d = { title: 'EliteStocks OnAir', text: 'Watch ' + (curChannel ? curChannel.name : 'live TV') + ' on EliteStocks OnAir', url: location.href };
+  if (navigator.share) navigator.share(d).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => toast('Link copied'));
+};
+(function () {
+  let last = 0;
+  document.getElementById('vid').addEventListener('touchend', e => {
+    const now = Date.now(), t = e.changedTouches[0], r = e.target.getBoundingClientRect();
+    if (now - last < 300) {
+      const x = (t.clientX - r.left) / r.width;
+      if (x < .35) skipBack(); else if (x > .65) skipFwd();
+    }
+    last = now;
+  }, { passive: true });
+})();
+document.addEventListener('keydown', e => {
+  if (!playerOpenNow() || ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  const v = document.getElementById('vid'), s = document.getElementById('vol-s');
+  if (e.key === 'k' || e.key === 'K') { togglePlay(); doFlash(); }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    v.volume = Math.max(0, Math.min(1, v.volume + (e.key === 'ArrowUp' ? .1 : -.1)));
+    s.value = v.volume; s.dispatchEvent(new Event('input'));
+  }
+});
+function playerOpenNow() { return !document.getElementById('player').classList.contains('hidden'); }
+
+/* ── Launch animation ── */
+function thump() {
+  try {
+    const a = new (window.AudioContext || window.webkitAudioContext)();
+    if (a.state !== 'running') return a.close();
+    [[.5, 70], [.95, 52]].forEach(([t, f]) => {
+      const o = a.createOscillator(), g = a.createGain(), n = a.currentTime + t;
+      o.frequency.setValueAtTime(f * 2, n); o.frequency.exponentialRampToValueAtTime(f, n + .3);
+      g.gain.setValueAtTime(.0001, n); g.gain.exponentialRampToValueAtTime(.45, n + .02); g.gain.exponentialRampToValueAtTime(.0001, n + 1);
+      o.connect(g).connect(a.destination); o.start(n); o.stop(n + 1.1);
+    });
+  } catch {}
+}
+(function () {
+  const el = document.getElementById('intro');
+  if (!el) return;
+  const done = () => el.remove();
+  let seen = false;
+  try { seen = sessionStorage.getItem('estv_intro'); sessionStorage.setItem('estv_intro', '1'); } catch {}
+  if (seen) return done();
+  const w = el.querySelector('.in-w');
+  w.setAttribute('aria-label', w.textContent);
+  w.innerHTML = [...w.textContent].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('');
+  thump();
+  const t = setTimeout(done, 3800);
+  window.endIntro = () => { clearTimeout(t); el.style.animation = 'inOut .3s forwards'; setTimeout(done, 320); };
+})();
